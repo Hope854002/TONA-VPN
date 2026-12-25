@@ -1,39 +1,47 @@
-name: Build APK
-on: [push, workflow_dispatch]
+name: Build TONA-VPN
+
+on:
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
         with:
           submodules: recursive
-          fetch-depth: 0
 
-      - uses: actions/setup-java@v5
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: 17
 
-      - uses: actions/setup-go@v5
-        with:
-          go-version: 'stable'
+      - name: Accept Android Licenses
+        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
-      - name: Setup NDK
+      - name: Rebrand to TONA-VPN
         run: |
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;27.2.12479018" || true
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
-          echo "ANDROID_NDK=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
+          sed -i 's/v2rayNG/TONA-VPN/g' V2rayNG/app/src/main/res/values/strings.xml
+          sed -i 's/V2rayNG/TONA-VPN/g' V2rayNG/app/src/main/res/values/strings.xml
+          find V2rayNG -type f \( -name "*.kt" -o -name "*.xml" -o -name "*.gradle*" \) -exec sed -i 's/com.v2ray.ang/com.tona.vpn/g' {} + || true
+          echo "Rebrand done"
+
+      - name: Download Prebuilt libv2ray AAR
+        run: |
+          mkdir -p V2rayNG/app/libs
+          curl -L -o V2rayNG/app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v1.8.18/libv2ray.aar
+          ls -lh V2rayNG/app/libs/
 
       - name: Build APK
-        working-directory: V2rayNG
         run: |
-          chmod +x gradlew
-          ./gradlew assembleFdroidDebug --no-daemon --stacktrace
+          chmod +x V2rayNG/gradlew
+          cd V2rayNG
+          ./gradlew :app:assembleFdroidDebug --stacktrace
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload TONA-VPN APK
+        uses: actions/upload-artifact@v4
         with:
-          name: TONA-VPN-APK
-          path: V2rayNG/app/build/outputs/apk/**/debug/*.apk
-          if-no-files-found: warn
+          name: TONA-VPN
+          path: V2rayNG/app/build/outputs/apk/fdroid/debug/*.apk
